@@ -197,6 +197,18 @@ fn compound_file_without_encrypted_package_is_not_zip() {
     }
 }
 
+/// Only an `EncryptedPackage` stream marks a password-protected package: a root storage of that name stays `PKG-NOT-ZIP`.
+#[test]
+fn encrypted_package_storage_is_not_zip() {
+    use std::io::Cursor;
+    let mut cf = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    cf.create_storage("/EncryptedPackage").unwrap();
+    cf.flush().unwrap();
+    let report = validate_bytes(&cf.into_inner().into_inner());
+    assert_eq!(report.verdict, Verdict::Fail);
+    assert_finding(&report, "PKG-NOT-ZIP", None);
+}
+
 #[test]
 fn pkg_dup_entry() {
     let mut d = Doc::minimal();

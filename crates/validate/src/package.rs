@@ -259,7 +259,7 @@ pub(crate) struct Package {
 }
 
 /// Is the input a compound file holding an `EncryptedPackage` stream (a password-protected
-/// package)? Any open error means "not known to be encrypted". `craft_cfb` bounds its allocations.
+/// package)? A storage of that name does not count. Any open error means "not known to be encrypted". `craft_cfb` bounds its allocations.
 fn is_encrypted_package(bytes: &[u8]) -> bool {
     observation_contract! {
         rules: "-";
@@ -272,7 +272,7 @@ fn is_encrypted_package(bytes: &[u8]) -> bool {
     let Ok(cf) = craft_cfb::CompoundFile::open(bytes) else {
         return false;
     };
-    cf.child(0, "EncryptedPackage").is_some()
+    cf.has_stream("EncryptedPackage")
 }
 
 /// Report an input that is not a readable zip: a password-protected package is only unexamined
