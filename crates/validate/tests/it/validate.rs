@@ -1472,6 +1472,33 @@ fn ct_dup_main_and_xml_malformed_ignore_embedded_docx_altchunk() {
     assert!(report.coverage_notes.iter().any(|n| n.contains("word/afchunk.docx") && n.contains("not examined")), "{report:?}");
 }
 
+/// An embedded altChunk package is noted even when it is the only main-typed part.
+#[test]
+fn ct_dup_main_notes_embedded_docx_altchunk_when_it_is_the_only_main_typed_part() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    let types = String::from_utf8(d.get("[Content_Types].xml").to_vec()).unwrap();
+    d.set("[Content_Types].xml", types.replace(&format!(r#"<Override PartName="/word/document.xml" ContentType="{CT_MAIN}"/>"#), ""));
+    d.set("word/document.xml", document_xml(&format!(r#"<w:altChunk xmlns:r="{rel_ns}" r:id="rChunk"/><w:p/>"#)));
+    d.set_doc_rels(&format!(r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="afchunk.docx"/>"#));
+    d.add_with_override("word/afchunk.docx", CT_MAIN, Doc::minimal().build());
+    let report = validate(&d);
+    assert!(!has(&report, "CT-DUP-MAIN"), "{report:?}");
+    assert!(report.coverage_notes.iter().any(|n| n.contains("word/afchunk.docx") && n.contains("not examined")), "{report:?}");
+}
+
+/// The part the officeDocument relationship selects stays XML-classified even when an aFChunk
+/// relationship also targets it, so a zip in its place is still reported as malformed XML.
+#[test]
+fn xml_malformed_still_checks_main_document_that_is_also_an_altchunk_target() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    d.set("word/document.xml", Doc::minimal().build());
+    d.set_doc_rels(&format!(r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="document.xml"/>"#));
+    let report = validate(&d);
+    assert!(has(&report, "XML-MALFORMED"), "{report:?}");
+}
+
 #[test]
 fn ct_dup_main_default_counts_parts_but_excludes_the_manifest() {
     let mut d = Doc::minimal();

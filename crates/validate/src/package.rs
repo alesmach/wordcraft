@@ -696,8 +696,16 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
 
     let mut role_targets: HashSet<String> = HashSet::new();
     let mut alt_chunk_targets: HashSet<String> = HashSet::new();
+    let mut office_document_targets: HashSet<String> = HashSet::new();
     for rp in rels {
         for r in &rp.rels {
+            if rp.name.eq_ignore_ascii_case("_rels/.rels")
+                && !r.external
+                && is_office_document_relationship(&r.kind)
+                && let Some(t) = &r.target_abs
+            {
+                office_document_targets.insert(t.trim_start_matches('/').to_ascii_lowercase());
+            }
             if r.role.kind() == Some("aFChunk")
                 && let Some(t) = &r.target_abs
             {
@@ -717,8 +725,10 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
     let mut set: HashSet<String> = HashSet::from(["[content_types].xml".to_string()]);
     for e in entries.iter().filter(|e| !e.is_dir) {
         let l = e.name.to_ascii_lowercase();
-        // A whole package embedded through an altChunk is a zip whatever its `+xml` type says.
-        if alt_chunk_targets.contains(&l) && e.bytes.as_deref().is_some_and(is_zip_package) {
+        // A whole package embedded through an altChunk is a zip whatever its `+xml` type says. A
+        // part an officeDocument relationship selects stays XML-classified so `check_xml` still
+        // validates the main document.
+        if alt_chunk_targets.contains(&l) && !office_document_targets.contains(&l) && e.bytes.as_deref().is_some_and(is_zip_package) {
             continue;
         }
         if ct.of(&e.name).is_some_and(is_xml_content_type) || l.ends_with(".rels") || role_targets.contains(&l) {
