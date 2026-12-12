@@ -1526,6 +1526,34 @@ fn xml_malformed_still_checks_altchunk_target_that_also_has_an_xml_role() {
     assert!(report.findings.iter().any(|f| f.rule == "XML-MALFORMED" && f.part.as_deref() == Some("word/chunk.bin")), "{report:?}");
 }
 
+/// An embedded altChunk package with a non-main XML content type is excluded from the XML pass and
+/// still receives a coverage note.
+#[test]
+fn notes_embedded_altchunk_package_with_a_non_main_xml_content_type() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    d.set("word/document.xml", document_xml(&format!(r#"<w:altChunk xmlns:r="{rel_ns}" r:id="rChunk"/><w:p/>"#)));
+    d.set_doc_rels(&format!(r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="afchunk.bin"/>"#));
+    d.add_with_override("word/afchunk.bin", "application/xml", Doc::minimal().build());
+    let report = validate(&d);
+    assert!(!has(&report, "XML-MALFORMED"), "{report:?}");
+    assert!(report.coverage_notes.iter().any(|n| n.contains("word/afchunk.bin") && n.contains("not examined")), "{report:?}");
+}
+
+/// When a relationships part is unreadable, XML-role membership is unknown, so a zip in an
+/// aFChunk-targeted XML-typed part is still reported as malformed XML rather than skipped.
+#[test]
+fn xml_malformed_still_checks_altchunk_target_when_a_relationships_part_is_unreadable() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    d.set("word/document.xml", document_xml(&format!(r#"<w:altChunk xmlns:r="{rel_ns}" r:id="rChunk"/><w:p/>"#)));
+    d.set_doc_rels(&format!(r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="afchunk.bin"/>"#));
+    d.add_with_override("word/afchunk.bin", "application/xml", Doc::minimal().build());
+    d.set("word/_rels/afchunk.bin.rels", b"\xff\xfe\xff not utf-8".to_vec());
+    let report = validate(&d);
+    assert!(report.findings.iter().any(|f| f.rule == "XML-MALFORMED" && f.part.as_deref() == Some("word/afchunk.bin")), "{report:?}");
+}
+
 #[test]
 fn ct_dup_main_default_counts_parts_but_excludes_the_manifest() {
     let mut d = Doc::minimal();

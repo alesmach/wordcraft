@@ -697,9 +697,10 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
     let mut role_targets: HashSet<String> = HashSet::new();
     let mut alt_chunk_targets: HashSet<String> = HashSet::new();
     let mut office_document_targets: HashSet<String> = HashSet::new();
-    // An unreadable or partly examined `_rels/.rels` leaves officeDocument membership unknown, so no
-    // part may be excluded on the strength of not being the main document.
-    let office_document_targets_known = !rels.iter().any(|rp| rp.name.eq_ignore_ascii_case("_rels/.rels") && rp.incomplete);
+    // An unreadable or partly examined relationships part leaves officeDocument and XML-role
+    // membership unknown, so no part may be excluded on the strength of not being the main document
+    // or not being an XML role target.
+    let relationship_discovery_complete = !rels.iter().any(|rp| rp.incomplete);
     for rp in rels {
         for r in &rp.rels {
             if rp.name.eq_ignore_ascii_case("_rels/.rels")
@@ -731,9 +732,9 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
         // A whole package embedded through an altChunk is a zip whatever its `+xml` type says. A
         // part an XML relationship role also reaches (the officeDocument target among them) stays
         // XML-classified so `check_xml` still validates it, and so does every part while
-        // officeDocument membership is unknown.
+        // relationship discovery is incomplete.
         if alt_chunk_targets.contains(&l)
-            && office_document_targets_known
+            && relationship_discovery_complete
             && !office_document_targets.contains(&l)
             && !role_targets.contains(&l)
             && e.bytes.as_deref().is_some_and(is_zip_package)
