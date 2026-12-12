@@ -687,7 +687,7 @@ fn is_xml_relationship_kind(kind: &str) -> bool {
 fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart]) -> HashSet<String> {
     observation_contract! {
         rules: "-";
-        collections: "field.bytes*1,field.rels*1,type.HashSet*9";
+        collections: "field.bytes*1,field.incomplete*1,field.rels*1,type.HashSet*9";
         scope: "source-local bounded extraction; no implicit document owner";
         loss: "source unavailable or malformed; XML event/depth budget; category allocation cap";
         fallback: "retain proven prefix presence and duplicates; return loss to the caller; no negative membership from an incomplete set";
@@ -697,6 +697,9 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
     let mut role_targets: HashSet<String> = HashSet::new();
     let mut alt_chunk_targets: HashSet<String> = HashSet::new();
     let mut office_document_targets: HashSet<String> = HashSet::new();
+    // An unreadable or partly examined `_rels/.rels` leaves officeDocument membership unknown, so no
+    // part may be excluded on the strength of not being the main document.
+    let office_document_targets_known = !rels.iter().any(|rp| rp.name.eq_ignore_ascii_case("_rels/.rels") && rp.incomplete);
     for rp in rels {
         for r in &rp.rels {
             if rp.name.eq_ignore_ascii_case("_rels/.rels")
@@ -726,9 +729,15 @@ fn classified_xml_parts(entries: &[Entry], ct: &ContentTypes, rels: &[RelsPart])
     for e in entries.iter().filter(|e| !e.is_dir) {
         let l = e.name.to_ascii_lowercase();
         // A whole package embedded through an altChunk is a zip whatever its `+xml` type says. A
-        // part an officeDocument relationship selects stays XML-classified so `check_xml` still
-        // validates the main document.
-        if alt_chunk_targets.contains(&l) && !office_document_targets.contains(&l) && e.bytes.as_deref().is_some_and(is_zip_package) {
+        // part an XML relationship role also reaches (the officeDocument target among them) stays
+        // XML-classified so `check_xml` still validates it, and so does every part while
+        // officeDocument membership is unknown.
+        if alt_chunk_targets.contains(&l)
+            && office_document_targets_known
+            && !office_document_targets.contains(&l)
+            && !role_targets.contains(&l)
+            && e.bytes.as_deref().is_some_and(is_zip_package)
+        {
             continue;
         }
         if ct.of(&e.name).is_some_and(is_xml_content_type) || l.ends_with(".rels") || role_targets.contains(&l) {

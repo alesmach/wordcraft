@@ -1499,6 +1499,33 @@ fn xml_malformed_still_checks_main_document_that_is_also_an_altchunk_target() {
     assert!(has(&report, "XML-MALFORMED"), "{report:?}");
 }
 
+/// When `_rels/.rels` is unreadable, which part is the main document is unknown, so a zip in an
+/// aFChunk-targeted part is still reported as malformed XML rather than skipped as an embedded package.
+#[test]
+fn xml_malformed_still_checks_altchunk_target_when_package_rels_is_unreadable() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    d.set("word/document.xml", Doc::minimal().build());
+    d.set_doc_rels(&format!(r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="document.xml"/>"#));
+    d.set("_rels/.rels", b"\xff\xfe\xff not utf-8".to_vec());
+    let report = validate(&d);
+    assert!(report.findings.iter().any(|f| f.rule == "XML-MALFORMED" && f.part.as_deref() == Some("word/document.xml")), "{report:?}");
+}
+
+/// A part reached through an XML relationship role stays XML-classified even when an aFChunk
+/// relationship also targets it, so a zip in its place is still reported as malformed XML.
+#[test]
+fn xml_malformed_still_checks_altchunk_target_that_also_has_an_xml_role() {
+    let rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let mut d = Doc::minimal();
+    d.set_doc_rels(&format!(
+        r#"<Relationship Id="rChunk" Type="{rel_ns}/aFChunk" Target="chunk.bin"/><Relationship Id="rStyles" Type="{rel_ns}/styles" Target="chunk.bin"/>"#
+    ));
+    d.add_with_override("word/chunk.bin", "application/octet-stream", Doc::minimal().build());
+    let report = validate(&d);
+    assert!(report.findings.iter().any(|f| f.rule == "XML-MALFORMED" && f.part.as_deref() == Some("word/chunk.bin")), "{report:?}");
+}
+
 #[test]
 fn ct_dup_main_default_counts_parts_but_excludes_the_manifest() {
     let mut d = Doc::minimal();
