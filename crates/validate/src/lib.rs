@@ -739,7 +739,7 @@ fn is_main_typed(pkg: &Package, name: &str) -> bool {
 fn check_dup_main(pkg: &Package, acc: &mut Acc) {
     observation_contract! {
         rules: "CT-DUP-MAIN";
-        collections: "access.missing*1,field.bytes*1,field.content_types*2,field.entries*2,type.Vec*1";
+        collections: "access.missing*1,field.bytes*1,field.content_types*2,field.entries*1,type.Vec*2";
         scope: "main-typed OPC parts; inert classification requires a selected ordinary main and complete internal target discovery";
         loss: "selection unavailable or ambiguous; incomplete content-type or relationship discovery";
         fallback: "retain proven cardinality findings when inertness cannot be established";
